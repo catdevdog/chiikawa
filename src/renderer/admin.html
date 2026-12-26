@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws:"
+    />
+    <link rel="icon" href="data:," />
+    <title>사용자 현황</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f4f6fa;
+        --panel: #ffffff;
+        --line: #d5dbe6;
+        --grid: #e6eaf1;
+        --text: #1d2433;
+        --muted: #667085;
+        --accent: #3a6df0;
+        --danger: #d92d20;
+        --bar: #257de0;
+        --bar-track: #eaf0f8;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #14181f;
+          --panel: #1c222c;
+          --line: #313a49;
+          --grid: #29313d;
+          --text: #e6e9ef;
+          --muted: #9aa5b5;
+          --accent: #6c94ff;
+          --danger: #ff7066;
+          --bar: #338ced;
+          --bar-track: #263041;
+        }
+      }
+      [hidden] {
+        display: none !important;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.5 system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        align-items: center;
+        padding: 10px 16px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+      }
+      h1 {
+        margin: 0;
+        font-size: 17px;
+      }
+      #state {
+        flex: 1;
+        color: var(--muted);
+      }
+      #state.error {
+        color: var(--danger);
+      }
+      button {
+        padding: 5px 12px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--panel);
+        color: var(--text);
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) {
+        border-color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      main {
+        display: grid;
+        gap: 12px;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 12px;
+      }
+      section {
+        min-width: 0;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px 16px;
+      }
+      h2 {
+        margin: 0;
+        font-size: 14px;
+      }
+      .note {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      #tiles {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+      }
+      .tile b {
+        display: block;
+        margin: 2px 0;
+        font-size: 30px;
+        font-weight: 650;
+        line-height: 1.2;
+      }
+      .tile span {
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      #chart {
+        position: relative;
+        margin-top: 12px;
+      }
+      #chart svg {
+        display: block;
+        width: 100%;
+        height: 190px;
+      }
+      #chart text {
+        fill: var(--muted);
+        font-size: 12px;
+      }
+      #chart .grid {
+        stroke: var(--grid);
+      }
+      #chart .bar {
+        fill: var(--bar);
+      }
+      /* an average over days nobody wrote anything down for: said in the note and the tip as well */
+      #chart .bar.approx {
+        fill-opacity: 0.45;
+      }
+      #chart .hit {
+        fill: transparent;
+        outline: none;
+      }
+      #chart .hit:hover + .bar,
+      #chart .hit:focus-visible + .bar {
+        filter: brightness(0.86);
+      }
+      #tip {
+        position: absolute;
+        padding: 5px 9px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--panel);
+        box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+        font-size: 12.5px;
+        white-space: nowrap;
+        pointer-events: none;
+        transform: translate(-50%, -100%);
+      }
+      #tip b {
+        font-size: 14px;
+      }
+      .version {
+        display: grid;
+        grid-template-columns: 64px 1fr 48px;
+        gap: 10px;
+        align-items: center;
+        margin-top: 8px;
+      }
+      .version i {
+        display: block;
+        height: 12px;
+        border-radius: 0 4px 4px 0;
+        background: linear-gradient(var(--bar), var(--bar)) 0 / calc(var(--share) * 100%) 100% no-repeat var(--bar-track);
+      }
+      .version span:last-child {
+        text-align: right;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        margin-top: 8px;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        padding: 5px 8px;
+        border-bottom: 1px solid var(--grid);
+        text-align: right;
+        white-space: nowrap;
+      }
+      th:first-child,
+      td:first-child {
+        padding-left: 0;
+        text-align: left;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 500;
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      details {
+        margin-top: 10px;
+      }
+      summary {
+        color: var(--muted);
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>사용자 현황</h1>
+      <span id="state" role="status">불러오는 중입니다.</span>
+      <button id="refresh">새로고침</button>
+      <button id="leave" title="이 창을 닫고 트레이 메뉴에서 '사용자 현황'을 뺍니다. --admin으로 실행하면 다시 나타납니다.">메뉴에서 빼기</button>
+    </header>
+    <main id="main" hidden>
+      <div id="tiles"></div>
+      <section id="daily">
+        <h2>하루에 쓴 사람</h2>
+        <p class="note" id="daily-note"></p>
+        <div id="chart"></div>
+        <details>
+          <summary>표로 보기</summary>
+          <div class="scroll"><table id="daily-table"></table></div>
+        </details>
+      </section>
+      <section id="versions">
+        <h2>쓰는 버전</h2>
+        <p class="note">최근 7일 동안 센 수에서 차지하는 비율입니다.</p>
+        <div id="version-list"></div>
+      </section>
+      <section>
+        <h2>릴리스별 내려받기</h2>
+        <p class="note">나온 뒤로 모두 더한 수입니다. 설치 파일은 자동 업데이트로 받은 것도 들어 있어서 사람 수와 다릅니다.</p>
+        <div class="scroll"><table id="releases"></table></div>
+      </section>
+      <section>
+        <h2>세는 방법</h2>
+        <p class="note">
+          Windows 사용자 계정 하나를 한 사람으로 셉니다. 앱이 하루, 한 주, 한 달에 한 번씩 릴리스에 붙은 작은 파일을 받고, GitHub가 세는
+          내려받기 수를 읽습니다. 누가 쓰는지는 알 수 없습니다. 0.9.0보다 낮은 버전을 쓰거나 트레이에서 '익명으로 사용 수 세기'를 끈 사람은
+          들어 있지 않습니다. 날마다의 수는 이 앱이 한 시간마다 적어 두는 기록으로 계산하므로, 이 PC를 켜지 않은 날은 앞뒤 기록의 평균으로 보입니다.
+        </p>
+      </section>
+    </main>
+    <script type="module" src="./admin.ts"></script>
+  </body>
+</html>

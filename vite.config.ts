@@ -120,6 +120,7 @@ export default defineConfig({
       input: {
         index: path.join(root, 'src/renderer/index.html'),
         maker: path.join(root, 'src/renderer/maker.html'),
+        admin: path.join(root, 'src/renderer/admin.html'),
       },
     },
   },

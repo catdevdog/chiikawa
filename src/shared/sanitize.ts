@@ -28,6 +28,8 @@ export function sanitizeSettings(raw: unknown): Settings {
     windows: typeof r.windows === 'boolean' ? r.windows : d.windows,
     attention: r.attention === true,
     volume: typeof r.volume === 'number' && Number.isFinite(r.volume) ? Math.min(1, Math.max(0, r.volume)) : d.volume,
+    usage: typeof r.usage === 'boolean' ? r.usage : d.usage,
+    admin: r.admin === true,
   };
 }
 

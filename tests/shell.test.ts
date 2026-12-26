@@ -49,8 +49,8 @@ describe('sanitizeSettings', () => {
   });
 
   it('keeps valid values and clamps the scale', () => {
-    const s = sanitizeSettings({ mode: 'attach', roam: 'floor', skin: 'my-skin', scale: 99, clickThrough: true, autoStart: true, autoUpdate: false, monitor: '2528732444', speech: 'reactions', tricks: false, friends: ['usagi', 'rakko'], windows: false, attention: true, volume: 0.25 });
-    expect(s).toEqual({ mode: 'attach', roam: 'floor', skin: 'my-skin', scale: 4, clickThrough: true, autoStart: true, autoUpdate: false, monitor: '2528732444', speech: 'reactions', tricks: false, friends: ['usagi', 'rakko'], windows: false, attention: true, volume: 0.25 });
+    const s = sanitizeSettings({ mode: 'attach', roam: 'floor', skin: 'my-skin', scale: 99, clickThrough: true, autoStart: true, autoUpdate: false, monitor: '2528732444', speech: 'reactions', tricks: false, friends: ['usagi', 'rakko'], windows: false, attention: true, volume: 0.25, usage: false, admin: true });
+    expect(s).toEqual({ mode: 'attach', roam: 'floor', skin: 'my-skin', scale: 4, clickThrough: true, autoStart: true, autoUpdate: false, monitor: '2528732444', speech: 'reactions', tricks: false, friends: ['usagi', 'rakko'], windows: false, attention: true, volume: 0.25, usage: false, admin: true });
     expect(sanitizeSettings({ scale: 0.01 }).scale).toBe(0.25);
   });
 
@@ -60,6 +60,12 @@ describe('sanitizeSettings', () => {
     expect(sanitizeSettings({ autoUpdate: true }).autoUpdate).toBe(true);
     // anything else is not a choice; the default (on) applies
     for (const autoUpdate of ['no', 0, null, [], {}]) expect(sanitizeSettings({ autoUpdate }).autoUpdate).toBe(true);
+  });
+
+  it('is counted unless that was switched off, and is the administrator\'s only when that was asked for', () => {
+    expect(sanitizeSettings({})).toMatchObject({ usage: true, admin: false });
+    expect(sanitizeSettings({ usage: false, admin: true })).toMatchObject({ usage: false, admin: true });
+    for (const v of ['yes', 1, null]) expect(sanitizeSettings({ usage: v, admin: v })).toMatchObject({ usage: true, admin: false });
   });
 
   it('does tricks on its own unless that was switched off', () => {

@@ -2,6 +2,7 @@ import type { Vec2 } from '../engine/types';
 import type { Battery } from '../shared/power';
 import type { SceneCommand, SceneStateReport } from '../shared/scene';
 import type { SkinPayload } from '../shared/skin-payload';
+import type { UsageReport } from '../shared/usage';
 import type { Area, InitInfo, PointerReport, Settings, SkinReport, ViewFrame } from '../shared/types';
 
 /** Surface exposed by the Electron preload script. Absent when running in a plain browser. */
@@ -26,9 +27,17 @@ export interface BuddyMakerApi {
   apply(id: string): Promise<void>;
 }
 
+/** Surface exposed to the administrator's window only. */
+export interface BuddyAdminApi {
+  report(): Promise<{ ok: true; report: UsageReport } | { ok: false; error: string }>;
+  /** closes the window and takes it off the tray menu */
+  leave(): Promise<void>;
+}
+
 declare global {
   interface Window {
     buddyHost?: BuddyHostApi;
     buddyMaker?: BuddyMakerApi;
+    buddyAdmin?: BuddyAdminApi;
   }
 }

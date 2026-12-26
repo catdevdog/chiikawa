@@ -25,6 +25,10 @@ export interface Settings {
   attention: boolean;
   /** how loud the sound of a scene is, from 0 (off) to 1 */
   volume: number;
+  /** this computer is counted among the uses of the app: a number, with nothing about whose it is (see `usage.ts`) */
+  usage: boolean;
+  /** this is the administrator's copy: its tray opens the window that tells how many people use the app */
+  admin: boolean;
 }
 
 /** How many friends a pet can have (so the screens hold at most one more than this). */
@@ -45,6 +49,8 @@ export const DEFAULT_SETTINGS: Settings = {
   windows: true,
   attention: false,
   volume: 0.6,
+  usage: true,
+  admin: false,
 };
 
 export interface SkinInfo {
@@ -124,4 +130,6 @@ export const IPC = {
   makerExisting: 'buddy:maker-existing',
   makerSave: 'buddy:maker-save',
   makerApply: 'buddy:maker-apply',
+  adminReport: 'buddy:admin-report',
+  adminLeave: 'buddy:admin-leave',
 } as const;

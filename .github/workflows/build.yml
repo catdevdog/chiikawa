@@ -161,7 +161,12 @@ jobs:
           # the release says what CHANGELOG.md says about this version; a version with nothing written there stops here
           node scripts/release-notes.mjs "$version" > release/NOTES.md
           cat release/NOTES.md
+          # the app fetches one of these once a day, a week, a month and when it is new; how often is all that is known of its
+          # users (src/shared/usage.ts)
+          for kind in day week month new; do
+            echo "Desktop Buddy $version counts its uses by how often this file is fetched ($kind). It says nothing about who fetches it." > "release/usage-$kind.txt"
+          done
           gh release create "$TAG" \
             release/DesktopBuddy-Setup.exe release/DesktopBuddy-Setup.exe.blockmap \
-            release/DesktopBuddy-Portable.zip release/latest.yml \
+            release/DesktopBuddy-Portable.zip release/latest.yml release/usage-*.txt \
             --title "$TAG" --notes-file release/NOTES.md --target "$GITHUB_SHA"

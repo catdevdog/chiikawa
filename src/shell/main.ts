@@ -24,6 +24,7 @@ import { parseRange } from '../shared/range';
 import { sanitizeFriends } from '../shared/sanitize';
 import { DEFAULT_SETTINGS, IPC, MAX_FRIENDS, type InitInfo, type Settings } from '../shared/types';
 import { parseBattery, parsePointer, parseSceneState, parseSkinReport } from '../shared/validate';
+import { adminCovers, openAdmin, registerAdminIpc } from './admin';
 import { readDisplays, setFakeDisplays } from './displays';
 import { t } from './i18n';
 import { log } from './log';
@@ -36,6 +37,7 @@ import { loadSettings, saveSettings } from './settings';
 import { ensureUserSkinsDir, listSkins, MIME, resolveSkinFile, userSkinsDir } from './skins';
 import { Stage, type StageDeps } from './stage';
 import { createUpdates, type Updates } from './updater';
+import { Usage } from './usage';
 import { openWin32Cursor, openWin32Source, type CursorControl } from './win32';
 import { announceChanges, releasePage, type Announced } from './whats-new';
 
@@ -51,6 +53,7 @@ const CALL_KEY = 'C';
 const RESUME_GREETING_MS = 3000;
 const UNLOCK_GREETING_MS = 800;
 const MAKER_FLAG = '--maker';
+const ADMIN_FLAG = '--admin';
 /** the pet is simulated this often */
 const TICK_MS = 16;
 /** Windows sends several display events for one change; act once they have settled */
@@ -85,6 +88,8 @@ const batteryWatch = new BatteryWatch();
 let screenLocked = false;
 /** keeps the installed app up to date; null until the app is ready */
 let updates: Updates | null = null;
+/** counts this computer among the uses of the app, and gathers the counts for the administrator; null until the app is ready */
+let usage: Usage | null = null;
 /** the tray menu as last built, for the end-to-end tests to read */
 let lastMenu: Menu | null = null;
 /** where the windows of other programs come from (Windows only; null where the pets cannot sit on windows) */
@@ -100,10 +105,13 @@ let fakeWindows: RawWindow[] | null = null;
 /** how the pets move the real mouse cursor (Windows only; null where they cannot) */
 let cursorControl: CursorControl | null = null;
 /** what the stage is given to work with; the end-to-end tests put a cursor of their own in it */
-let stageDeps: StageDeps = { cursor: () => screen.getCursorScreenPoint(), covered: (p) => makerCovers(p) };
+let stageDeps: StageDeps = { cursor: () => screen.getCursorScreenPoint(), covered: (p) => ownWindowCovers(p) };
 /** the cursor of the end-to-end tests, while there is one: where it is, and whether it is in use for something else */
 let fakeCursor: { x: number; y: number } | null = null;
 let fakeBusy = false;
+
+/** Is a window of ours with controls in it being worked in at this point? The pets leave the clicks to it then. */
+const ownWindowCovers = (p: { x: number; y: number }): boolean => makerCovers(p) || adminCovers(p);
 
 /** The overlay window an IPC message came from; anything else (the skin maker, a stray frame) is refused. */
 function overlayOf(e: IpcMainEvent | IpcMainInvokeEvent): Overlay | undefined {
@@ -425,6 +433,8 @@ function update(patch: Partial<Settings>): void {
   saveSettings(settings);
   if (patch.autoStart !== undefined) applyAutoStart();
   if (patch.autoUpdate !== undefined) updates?.setBackground(settings.autoUpdate);
+  if (patch.usage !== undefined) usage?.setCounting(settings.usage);
+  if (patch.admin !== undefined) usage?.setKeeping(settings.admin);
   stage.setSettings(settings);
   if (patch.windows !== undefined) {
     if (settings.windows) pollPerch();
@@ -433,6 +443,12 @@ function update(patch: Partial<Settings>): void {
   tellAll(IPC.settings, settings);
   if (patch.monitor !== undefined) syncDisplaysSoon(0);
   void rebuildMenu();
+}
+
+/** Started with --admin: the tray offers the administrator's window from now on (until it is left there), and it opens. */
+function becomeAdmin(): void {
+  if (!settings.admin) update({ admin: true });
+  openAdmin();
 }
 
 /** A pet that pulls at the mouse moves the real cursor: a point of the pets' space, put where it is on the screen (which is scaled differently). */
@@ -600,9 +616,11 @@ async function rebuildMenu(): Promise<void> {
     ...(updates?.mode === 'auto'
       ? [{ label: s.updateAuto, type: 'checkbox', checked: settings.autoUpdate, click: (i) => update({ autoUpdate: i.checked }) } as MenuItemConstructorOptions]
       : []),
+    { label: s.usage, type: 'checkbox', checked: settings.usage, click: (i) => update({ usage: i.checked }) },
     { type: 'separator' },
     ...(updateItem ? [updateItem] : []),
     { label: s.whatsNew, click: () => void shell.openExternal(releasePage(app.getVersion())) },
+    ...(settings.admin ? [{ label: s.admin, click: () => openAdmin() } as MenuItemConstructorOptions] : []),
     { type: 'separator' },
     { label: `${s.quit} (${shortcutLabel(QUIT_KEY)})`, click: () => app.quit() },
   ]);
@@ -664,6 +682,12 @@ function exposeTestHooks(): void {
       state: () => updates?.state ?? null,
       useFeed: (url: string) => updates?.useTestFeed(url),
       checkNow: () => updates?.checkNow(),
+    },
+    /** being counted, and the counts: with a local server in place of GitHub */
+    usage: {
+      useServer: (url: string) => usage?.useTestServer(url),
+      count: () => usage?.count(),
+      admin: () => becomeAdmin(),
     },
     /** the notice of what an update changed, with its text captured instead of shown */
     whatsNew: (wasReturning: boolean): Announced | null => announceChanges(wasReturning, () => {}),
@@ -787,7 +811,7 @@ async function boot(): Promise<void> {
   cursorControl = openWin32Cursor((message) => log('warn', message));
   stageDeps = {
     cursor: () => screen.getCursorScreenPoint(),
-    covered: makerCovers,
+    covered: ownWindowCovers,
     log: (message) => log('info', aboutWindows(message)),
     // what the tray offers while a scene is on is not what it offers otherwise
     sceneChanged: () => void rebuildMenu(),
@@ -822,6 +846,12 @@ async function boot(): Promise<void> {
   perchSource = systemSource;
   updates = createUpdates(() => void rebuildMenu());
   updates.setBackground(settings.autoUpdate);
+  // the checks of the build start the packaged app too: nobody uses that one
+  usage = new Usage({ returning, real: app.isPackaged && !process.env.CI });
+  usage.setCounting(settings.usage);
+  usage.setKeeping(settings.admin);
+  usage.start();
+  registerAdminIpc({ report: () => usage!.report(), leave: () => update({ admin: false }) });
   createTray();
   // a development run has no update to tell about; the end-to-end tests ask for it themselves
   if (app.isPackaged) announceChanges(returning);
@@ -840,6 +870,7 @@ async function boot(): Promise<void> {
   }
   log('info', `started v${app.getVersion()} (electron ${process.versions.electron}, ${process.platform}, screens ${describeAreas(overlays.values())})`);
   if (process.argv.includes(MAKER_FLAG)) openMaker();
+  if (process.argv.includes(ADMIN_FLAG)) becomeAdmin();
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -848,6 +879,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', (_e, argv) => {
     // "DesktopBuddy.exe --maker" from a shortcut opens the skin maker in the instance that is already running
     if (argv.includes(MAKER_FLAG) && app.isReady()) openMaker();
+    // and "--admin" the window that tells how many people use the app
+    else if (argv.includes(ADMIN_FLAG) && app.isReady()) becomeAdmin();
     else log('info', 'second instance blocked');
   });
   app.whenReady().then(boot).catch((err) => {
@@ -861,6 +894,7 @@ app.on('window-all-closed', () => {});
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   updates?.dispose();
+  usage?.dispose();
 });
 process.on('uncaughtException', (err) => log('error', `uncaught: ${err.stack ?? err.message}`));
 process.on('unhandledRejection', (reason) => log('error', `unhandled rejection: ${String(reason)}`));

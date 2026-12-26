@@ -6,6 +6,7 @@ import { validateSkinPayload } from '../shared/skin-payload.ts';
 import { IPC } from '../shared/types';
 import { log } from './log';
 import { listSkins, userSkinsDir } from './skins';
+import { windowCovers } from './window-covers';
 
 const MAKER_URL = 'buddy://app/maker.html';
 let makerWindow: BrowserWindow | null = null;
@@ -49,15 +50,7 @@ export function openMaker(): void {
   void makerWindow.loadURL(MAKER_URL);
 }
 
-/**
- * True while the maker is the window being worked in and the screen point is over it. The always-on-top pet
- * must not steal clicks from the maker's controls then (it stays visible, the click goes to the window below).
- */
-export function makerCovers(p: { x: number; y: number }): boolean {
-  if (!makerWindow || makerWindow.isDestroyed() || makerWindow.isMinimized() || !makerWindow.isFocused()) return false;
-  const b = makerWindow.getBounds();
-  return p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
-}
+export const makerCovers = (p: { x: number; y: number }): boolean => windowCovers(makerWindow, p);
 
 const fromMaker = (e: IpcMainInvokeEvent): boolean =>
   !!makerWindow && e.sender === makerWindow.webContents && !!e.senderFrame && e.senderFrame.url.startsWith(MAKER_URL);
